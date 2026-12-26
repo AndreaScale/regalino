@@ -14,8 +14,8 @@
     .defs { position: absolute; width: 0; height: 0; overflow: hidden }
     section { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
       min-height: 100vh; min-height: 100svh; text-align: center; padding: 3rem 1rem }
-    main > section[id], main > section:target ~ .welcome { display: none }
-    main > section[id]:target { display: flex; outline: none }
+    main > section[id], main > section:target ~ .welcome, main > .active ~ .welcome { display: none }
+    main > section[id]:target, main > section[id].active { display: flex; outline: none }
     h1,p { margin: 0; font-weight: normal }
     h1 { font-size: clamp(2.2rem, 7.7vw, 6.6rem); letter-spacing: -.062em; line-height: 1.05 }
     em { color: var(--red); white-space: nowrap; letter-spacing: -.06em }
@@ -45,14 +45,18 @@
     .steps li { padding-left: .35rem; text-wrap: pretty }
     .steps li + li { margin-top: .9rem }
     .steps li::marker { color: var(--red) }
-    .steps a, .back, details a { color: var(--red); text-underline-offset: .18em; text-decoration-thickness: 1px }
+    .steps a, .back { color: var(--red); text-underline-offset: .18em; text-decoration-thickness: 1px }
     .steps a { font-weight: 600 }
     .validity { margin: 1.55rem 0 .7rem; font-size: clamp(1.1rem, 2.1vw, 1.35rem); font-style: italic; text-wrap: balance }
-    details, .back { font: 400 1rem/1.45 'Helvetica Neue', Arial, sans-serif }
-    details { max-width: 29rem }
-    summary { cursor: pointer; color: var(--red); padding: .55rem 0 }
-    details p { margin-block: .2rem .75rem; text-wrap: pretty }
-    .back { padding: .7rem 1rem; margin-top: .9rem }
+    .back { font: 400 1rem/1.45 'Helvetica Neue', Arial, sans-serif; padding: .7rem 1rem; margin-top: .55rem }
+    .voucher:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+      margin-top: 1.8rem; border: 1px solid var(--gold); border-radius: .7rem; background: #fffaf0;
+      padding: .7rem .95rem; gap: .75rem 1.25rem; max-width: 100% }
+    .voucher code { font: 600 clamp(.94rem, 3.9vw, 1.2rem)/1.4 ui-monospace, monospace;
+      letter-spacing: .035em; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere }
+    .voucher button { font: 500 1rem/1.3 'Helvetica Neue',Arial,sans-serif; padding: .7rem 1rem;
+      min-width: 5.9rem; min-height: 44px; cursor: pointer; color: #fff8e9; background: var(--red); border: none; border-radius: 2rem }
+    .voucher button:hover { background: #68101c }
     #regalo h1 { font-size: clamp(4.5rem, min(15vw,14vh), 8.5rem); line-height: 1; letter-spacing: -.055em }
     .message { font-size: clamp(1.42rem, min(4vw, 4.4vh), 2.4rem); line-height: 1.2; margin-top: .75rem; font-style: italic; color: var(--red); text-wrap: balance }
     .divider { width: 9rem; height: 1.3rem; margin: clamp(.85rem,2.3vh,1.55rem) auto; color: var(--gold) }
@@ -99,8 +103,8 @@
       .more { right: 1.2rem }
     }
     @media (prefers-reduced-motion: no-preference) {
-      #regalo:target > :not(.home) { animation: reveal .6s ease-out both }
-      #regalo:target img { animation-delay: .14s }
+      #regalo:is(:target,.active) > :not(.home) { animation: reveal .6s ease-out both }
+      #regalo:is(:target,.active) img { animation-delay: .14s }
       .glint { animation: glint 3.8s ease-in-out infinite alternate }
       @keyframes reveal { from { opacity: 0; transform: translateY(12px) } }
       @keyframes glint { 50% { opacity: .45 } }
@@ -164,16 +168,15 @@
       </svg>
       <ul class="steps">
         <li>Apri la <a href="https://www.storytel.com/it/giftcards/redeem" target="_blank" rel="noopener noreferrer">pagina di riscatto di Storytel</a>.</li>
-        <li>Accedi al tuo account o creane uno.</li>
-        <li>Inserisci il codice ricevuto a parte e conferma.</li>
+        <li>Crea un account</li>
+        <li id="passaggio">Inserisci il codice ricevuto a parte e conferma.</li>
         <li>Scarica l’app Storytel e accedi con lo stesso account.</li>
-        <li>Scegli un audiolibro e premi Play.</li>
       </ul>
+      <div class="voucher" role="group" aria-label="Codice della carta regalo" hidden>
+        <code></code>
+        <button type="button" aria-live="polite">Copia</button>
+      </div>
       <p class="validity">Puoi attivare la carta entro il <time datetime="2028-12-26">26 dicembre 2028</time>.</p>
-      <details>
-        <summary>Hai già un abbonamento?</summary>
-        <p>Se il tuo abbonamento è attivo, puoi usare la carta solo con il piano Unlimited mensile attivato sul sito di Storytel. <a href="https://www.storytel.com/it/giftcards" target="_blank" rel="noopener noreferrer">Vedi le FAQ di Storytel</a>.</p>
-      </details>
       <a href="#regalo" class="back">Torna al regalo</a>
     </section>
     <section class="welcome" aria-labelledby="saluto">
@@ -200,5 +203,52 @@
       </a>
     </section>
   </main>
+  <script>
+    const box = document.querySelector('.voucher');
+    const voucher = box.querySelector('code');
+    const copy = box.querySelector('button');
+    const instruction = document.getElementById('passaggio');
+    const fallback = instruction.textContent;
+    const links = Array.from(document.querySelectorAll('a[href^="#"]'), a => [a, a.hash.slice(1)]);
+    const pages = Array.from(document.querySelectorAll('main > section[id]'));
+
+    // The personalised link carries the gift in its fragment. Never save it on the server or in local storage.
+    function showGift() {
+      const parts = location.hash.slice(1).split('&');
+      const token = parts.find(p => /^dono=[A-Za-z0-9_-]{22}$/.test(p));
+      const value = token ? atob(token.slice(5).replace(/-/g, '+').replace(/_/g, '/') + '==') : '';
+      const valid = /^[A-Za-z0-9]{16}$/.test(value);
+      box.hidden = !valid;
+      voucher.textContent = valid ? value : '';
+      copy.textContent = 'Copia';
+      instruction.textContent = valid ? 'Inserisci il codice qui sotto e conferma.' : fallback;
+      for (const [link, page] of links) {
+        link.hash = '#' + (valid ? [page, token].filter(Boolean).join('&') : page);
+      }
+      for (const section of pages) {
+        const active = valid && parts[0] === section.id;
+        section.classList.toggle('active', active);
+        if (active) section.focus({preventScroll:true});
+      }
+      if (valid) window.scrollTo(0, 0);
+    }
+
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(voucher.textContent);
+        copy.textContent = 'Copiato!';
+      } catch {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(voucher);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copy.textContent = 'Copia manualmente';
+      }
+      setTimeout(() => { copy.textContent = 'Copia'; }, 2600);
+    });
+    window.addEventListener('hashchange', showGift);
+    showGift();
+  </script>
 </body>
 </html>
